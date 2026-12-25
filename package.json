@@ -1,0 +1,10 @@
+{
+  "name": "dicomlens",
+  "version": "1.0.0",
+  "description": "Zero-dependency DICOM Part 10 parser, validator and anonymizer CLI",
+  "main": "src/index.js",
+  "bin": { "dicomlens": "src/cli.js" },
+  "scripts": { "test": "node --test tests/", "demo": "node src/cli.js demo" },
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

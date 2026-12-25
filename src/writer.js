@@ -49,13 +49,19 @@ function pad(vr, buf) {
 function encodeElement(el, explicit = true) {
   const vr = el.vr || (lookup(el.group, el.element) || {}).vr || 'UN';
   let value;
+  // Encapsulated (compressed) pixel data must use undefined length with a
+  // sequence delimitation item (PS3.5 Annex A.4); sequences use defined length.
+  const undefinedLength = el.undefinedLength || (el.items && vr !== 'SQ');
   if (el.items) {
-    value = Buffer.concat(el.items.map((item) => {
-      const body = Buffer.isBuffer(item) ? item : encodeDataset(item, explicit);
-      const head = Buffer.alloc(8);
-      head.writeUInt16LE(0xFFFE, 0); head.writeUInt16LE(0xE000, 2); head.writeUInt32LE(body.length, 4);
-      return Buffer.concat([head, body]);
-    }));
+    value = Buffer.concat([
+      ...el.items.map((item) => {
+        const body = Buffer.isBuffer(item) ? item : encodeDataset(item, explicit);
+        const head = Buffer.alloc(8);
+        head.writeUInt16LE(0xFFFE, 0); head.writeUInt16LE(0xE000, 2); head.writeUInt32LE(body.length, 4);
+        return Buffer.concat([head, body]);
+      }),
+      ...(undefinedLength ? [Buffer.from([0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0])] : []),
+    ]);
   } else if (el.raw) {
     value = pad(vr, Buffer.from(el.raw));
   } else {
@@ -69,7 +75,7 @@ function encodeElement(el, explicit = true) {
     parts.push(Buffer.from(vr, 'latin1'));
     if (LONG_VRS.has(vr)) {
       const len = Buffer.alloc(6);
-      len.writeUInt32LE(value.length, 2);
+      len.writeUInt32LE(undefinedLength ? 0xFFFFFFFF : value.length, 2);
       parts.push(len);
     } else {
       if (value.length > 0xFFFF) throw new Error(`value for VR ${vr} is ${value.length} bytes; short-VR length field caps at 65535`);
@@ -79,7 +85,7 @@ function encodeElement(el, explicit = true) {
     }
   } else {
     const len = Buffer.alloc(4);
-    len.writeUInt32LE(value.length, 0);
+    len.writeUInt32LE(undefinedLength ? 0xFFFFFFFF : value.length, 0);
     parts.push(len);
   }
   parts.push(value);
